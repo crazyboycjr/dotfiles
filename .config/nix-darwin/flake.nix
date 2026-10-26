@@ -103,9 +103,13 @@
       # programs.fish.enable = true;
       # zsh
       programs.zsh.enable = true;
+      # grml runs compinit itself. One dump per zsh version: Apple's /bin/zsh (Alacritty) and nix's zsh
+      # (PATH) sharing ~/.zcompdump made each rebuild it for the other, a 0.3-2 s shell start.
       programs.zsh.interactiveShellInit = ''
+        COMPDUMPFILE=$HOME/.cache/zcompdump-$ZSH_VERSION
         source ${pkgs.grml-zsh-config}/etc/zsh/zshrc
       '';
+      programs.zsh.enableGlobalCompInit = false;
       programs.zsh.promptInit = ""; # otherwise it'll override the grml prompt
 
       services.openssh.enable = true;

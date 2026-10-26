@@ -35,9 +35,7 @@ function _nix() {
   _describe 'nix' suggestions
 }
 
-# stack auto completions
-autoload -U +X compinit && compinit -u
-autoload -U +X bashcompinit && bashcompinit -u
+# stack auto completions (compinit and bashcompinit already ran in /etc/zshrc)
 # eval "$(stack --bash-completion-script stack)"
 
 compdef _nix nix
