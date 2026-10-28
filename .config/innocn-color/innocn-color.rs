@@ -39,31 +39,38 @@ use std::{
 /// photo on 2026-10-25. Every scheme starts from this correction.
 const PANEL_CORRECTION: [f64; 3] = [1.00, 0.90, 0.97];
 
+/// How far each primary's colorant moves toward sRGB's at 100% vivid. Red and green only: on the
+/// 2026-10-27 chart photo the AW2725Q, driven unmanaged by Linux, showed reds, yellows and greens
+/// far more saturated than the colour-managed panel, while blues already matched (sRGB blue is
+/// nearly the native blue of both panels).
+const GAMUT_STRETCH: [f64; 3] = [1.0, 1.0, 0.0];
+
 const SCHEMES: [Scheme; 7] = [
-    //           id          name       white tone vivid  %   what it is for
-    Scheme::new("standard", "标准桌面", 6500, 2.2, 0.0, 100, "日常办公和上网"),
-    Scheme::new("warm",     "暖白桌面", 5500, 2.2, 0.0, 100, "白色更柔和，不刺眼"),
-    Scheme::new("reading",  "阅读",     5000, 2.2, 0.0,  90, "适合长时间看文字"),
-    Scheme::new("night",    "夜读",     3800, 2.2, 0.0,  75, "夜里关了灯看书"),
-    Scheme::new("movie",    "电影",     6500, 2.4, 0.0, 100, "暗部更深，适合看电影"),
-    Scheme::new("sports",   "运动",     6500, 2.2, 0.5, 100, "颜色更鲜艳，适合看比赛"),
-    Scheme::new("game",     "游戏",     6500, 2.0, 0.5, 100, "暗部提亮，颜色更鲜艳"),
+    //           id          name       white tone vivid%  %   what it is for
+    Scheme::new("standard", "标准桌面", 6500, 2.2,   0, 100, "日常办公和上网"),
+    Scheme::new("warm",     "暖白桌面", 5500, 2.2,   0, 100, "白色更柔和，不刺眼"),
+    Scheme::new("reading",  "阅读",     5000, 2.2,   0,  90, "适合长时间看文字"),
+    Scheme::new("night",    "夜读",     3800, 2.2,   0,  75, "夜里关了灯看书"),
+    Scheme::new("movie",    "电影",     6500, 2.4, 100, 100, "暗部更深，颜色像 Alienware"),
+    Scheme::new("sports",   "运动",     6500, 2.2,  50, 100, "颜色更鲜艳，适合看比赛"),
+    Scheme::new("game",     "游戏",     6500, 2.0,  50, 100, "暗部提亮，颜色更鲜艳"),
 ];
 
-/// The warmth and brightness sliders' ranges.
+/// The warmth, brightness and vivid sliders' ranges.
 const KELVIN_RANGE: (u32, u32) = (2700, 6500);
 const PERCENT_RANGE: (u32, u32) = (30, 100);
+const VIVID_RANGE: (u32, u32) = (0, 100);
 
 /// `white` is a colour temperature in kelvin. `tone` is the overall gamma; the panel's own is 2.2.
-/// `vivid` moves the profile's colorants from the EDID primaries (0) toward sRGB's (1), so sRGB
-/// content stretches into the panel's wider native gamut. `brightness` (percent) scales the
-/// curve's channel maxima.
+/// `vivid` (percent) moves the profile's colorants from the EDID primaries toward sRGB's along
+/// `GAMUT_STRETCH`, so sRGB content stretches into the panel's wider native gamut. `brightness`
+/// (percent) scales the curve's channel maxima.
 struct Scheme {
     id: &'static str,
     name: &'static str,
     white: u32,
     tone: f64,
-    vivid: f64,
+    vivid: u32,
     brightness: u32,
     purpose: &'static str,
 }
@@ -74,7 +81,7 @@ impl Scheme {
         name: &'static str,
         white: u32,
         tone: f64,
-        vivid: f64,
+        vivid: u32,
         brightness: u32,
         purpose: &'static str,
     ) -> Self {
@@ -88,16 +95,22 @@ struct Look {
     scheme: usize,
     kelvin: u32,
     percent: u32,
+    vivid: u32,
 }
 
 impl Look {
     fn of(scheme: usize) -> Self {
         let s = &SCHEMES[scheme];
-        Self { scheme, kelvin: s.white, percent: s.brightness }
+        Self { scheme, kelvin: s.white, percent: s.brightness, vivid: s.vivid }
     }
 
     fn describe(&self) -> String {
-        format!("{} · {}K · 亮度 {}%", SCHEMES[self.scheme].name, self.kelvin, self.percent)
+        format!("{} · {}K · 亮度 {}% · 鲜艳 {}%", SCHEMES[self.scheme].name, self.kelvin, self.percent, self.vivid)
+    }
+
+    /// Per-primary mix toward sRGB's colorants, 0 (the EDID primaries) to 1 (sRGB's).
+    fn stretch(&self) -> [f64; 3] {
+        GAMUT_STRETCH.map(|w| w * self.vivid as f64 / 100.0)
     }
 }
 
@@ -525,22 +538,23 @@ fn make_profile(base: &[u8], target: &Target) -> Result<(Vec<u8>, String), Strin
     let (curve, colorants, ascii, name, stem) = match target {
         Target::Look(look) => {
             let s = &SCHEMES[look.scheme];
-            let colorants = (s.vivid > 0.0)
+            let stretch = look.stretch();
+            let colorants = (look.vivid > 0)
                 .then(|| {
                     let edid = [b"rXYZ", b"gXYZ", b"bXYZ"].map(|sig| icc::read_xyz(base, sig));
                     let [Some(r), Some(g), Some(b)] = edid else { return None };
-                    let mix = |e: [f64; 3], s3: [f64; 3]| [0, 1, 2].map(|i| e[i] + s.vivid * (s3[i] - e[i]));
+                    let mix = |e: [f64; 3], s3: [f64; 3], w: f64| [0, 1, 2].map(|i| e[i] + w * (s3[i] - e[i]));
                     let srgb = color::SRGB_COLORANTS;
-                    Some([mix(r, srgb[0]), mix(g, srgb[1]), mix(b, srgb[2])])
+                    Some([mix(r, srgb[0], stretch[0]), mix(g, srgb[1], stretch[1]), mix(b, srgb[2], stretch[2])])
                 })
                 .flatten();
-            let (k, p) = (look.kelvin, look.percent);
+            let (k, p, v) = (look.kelvin, look.percent, look.vivid);
             (
                 vcgt(look),
                 colorants,
-                format!("PU15-PRE {} {k}K {p}%", s.id),
-                format!("PU15-PRE {} {k}K {p}%", s.name),
-                format!("{PREFIX}{}-{k}K-{p}", s.id),
+                format!("PU15-PRE {} {k}K {p}% v{v}", s.id),
+                format!("PU15-PRE {} {k}K {p}% 鲜艳{v}%", s.name),
+                format!("{PREFIX}{}-{k}K-{p}-v{v}", s.id),
             )
         }
         Target::Rgb(gains) => {
@@ -648,9 +662,16 @@ fn better_display(args: &[&str]) -> Result<String, String> {
 /// of an older profile against each scheme's.
 fn identify(path: &Path) -> Option<Look> {
     let stem = path.file_stem()?.to_str()?.strip_prefix(PREFIX)?;
-    if let [id, k, p, _hash] = stem.split('-').collect::<Vec<_>>()[..] {
+    let parts = stem.split('-').collect::<Vec<_>>();
+    let named = match parts[..] {
+        [id, k, p, v, _hash] => Some((id, k, p, v.strip_prefix('v')?.parse().ok()?)),
+        // profiles written before the vivid slider carry the scheme's own vivid
+        [id, k, p, _hash] => SCHEMES.iter().find(|s| s.id == id).map(|s| (id, k, p, s.vivid)),
+        _ => None,
+    };
+    if let Some((id, k, p, vivid)) = named {
         let scheme = SCHEMES.iter().position(|s| s.id == id)?;
-        return Some(Look { scheme, kelvin: k.strip_suffix('K')?.parse().ok()?, percent: p.parse().ok()? });
+        return Some(Look { scheme, kelvin: k.strip_suffix('K')?.parse().ok()?, percent: p.parse().ok()?, vivid });
     }
     let curve = icc::read_vcgt(&fs::read(path).ok()?)?;
     (0..SCHEMES.len()).map(Look::of).find(|look| {
@@ -680,7 +701,7 @@ mod cli {
     pub const USAGE: &str = "innocn-color                  open the picker
 innocn-color list             the schemes and the gains each gives
 innocn-color status           the active profile and the display's gamma table
-innocn-color apply <scheme> [K] [brightness%]
+innocn-color apply <scheme> [K] [brightness%] [vivid%]
 innocn-color apply rgb R G B  raw linear gains, without the panel correction
 innocn-color apply <file.icc>";
 
@@ -760,7 +781,7 @@ innocn-color apply <file.icc>";
         match args {
             [rgb, r, g, b] if rgb == "rgb" => Ok(Target::Rgb([num(r)?, num(g)?, num(b)?])),
             [file] if file.ends_with(".icc") => Ok(Target::File(fs::canonicalize(file).map_err(|e| format!("{file}：{e}"))?)),
-            [scheme, rest @ ..] if rest.len() <= 2 => {
+            [scheme, rest @ ..] if rest.len() <= 3 => {
                 let i = SCHEMES
                     .iter()
                     .position(|s| s.id == scheme || s.name == scheme)
@@ -771,6 +792,9 @@ innocn-color apply <file.icc>";
                 }
                 if let Some(p) = rest.get(1) {
                     look.percent = (num(p)?.round() as u32).clamp(10, 100);
+                }
+                if let Some(v) = rest.get(2) {
+                    look.vivid = (num(v)?.round() as u32).clamp(VIVID_RANGE.0, VIVID_RANGE.1);
                 }
                 Ok(Target::Look(look))
             }
@@ -801,7 +825,7 @@ mod ui {
     const PAD: f32 = 16.;
 
     fn window_size() -> Size<Pixels> {
-        size(px(400.), px(TITLE_H + ROW_H * SCHEMES.len() as f32 + SLIDER_H * 2. + 16. + FOOTER_H))
+        size(px(400.), px(TITLE_H + ROW_H * SCHEMES.len() as f32 + SLIDER_H * 3. + 16. + FOOTER_H))
     }
 
     /// Warm paper by day, a warm dark at night; the window follows the system appearance.
@@ -878,6 +902,7 @@ mod ui {
         display: Option<u32>,
         kelvin: Entity<SliderState>,
         percent: Entity<SliderState>,
+        vivid: Entity<SliderState>,
         focus: FocusHandle,
         slide_generation: u64,
         _subscriptions: Vec<Subscription>,
@@ -909,6 +934,13 @@ mod ui {
                     .step(5.)
                     .default_value(look.percent as f32)
             });
+            let vivid = cx.new(|_| {
+                SliderState::new()
+                    .max(VIVID_RANGE.1 as f32)
+                    .min(VIVID_RANGE.0 as f32)
+                    .step(5.)
+                    .default_value(look.vivid as f32)
+            });
             let focus = cx.focus_handle();
             window.focus(&focus, cx);
             let _subscriptions = vec![
@@ -920,6 +952,11 @@ mod ui {
                 cx.subscribe_in(&percent, window, |this, _, event: &SliderEvent, _, cx| {
                     let (SliderEvent::Change(v) | SliderEvent::Release(v)) = event;
                     this.look.percent = v.end().round() as u32;
+                    this.slid(matches!(event, SliderEvent::Release(_)), cx);
+                }),
+                cx.subscribe_in(&vivid, window, |this, _, event: &SliderEvent, _, cx| {
+                    let (SliderEvent::Change(v) | SliderEvent::Release(v)) = event;
+                    this.look.vivid = v.end().round() as u32;
                     this.slid(matches!(event, SliderEvent::Release(_)), cx);
                 }),
                 cx.observe_window_appearance(window, |_, window, cx| {
@@ -934,6 +971,7 @@ mod ui {
                 display: mac::display(),
                 kelvin,
                 percent,
+                vivid,
                 focus,
                 slide_generation: 0,
                 _subscriptions,
@@ -943,9 +981,10 @@ mod ui {
         fn pick(&mut self, scheme: usize, window: &mut Window, cx: &mut Context<Self>) {
             self.look = Look::of(scheme);
             self.applied = Some(scheme);
-            let (k, p) = (self.look.kelvin as f32, self.look.percent as f32);
+            let (k, p, v) = (self.look.kelvin as f32, self.look.percent as f32, self.look.vivid as f32);
             self.kelvin.update(cx, |s, cx| s.set_value(k, window, cx));
             self.percent.update(cx, |s, cx| s.set_value(p, window, cx));
+            self.vivid.update(cx, |s, cx| s.set_value(v, window, cx));
             self.commit(cx);
         }
 
@@ -1102,7 +1141,8 @@ mod ui {
                         .border_b_1()
                         .border_color(c(p.rule))
                         .child(self.slider("色温", &self.kelvin, format!("{}K", self.look.kelvin), p))
-                        .child(self.slider("亮度", &self.percent, format!("{}%", self.look.percent), p)),
+                        .child(self.slider("亮度", &self.percent, format!("{}%", self.look.percent), p))
+                        .child(self.slider("鲜艳", &self.vivid, format!("{}%", self.look.vivid), p)),
                 )
                 .child(
                     div()
@@ -1183,9 +1223,10 @@ mod ui {
                     if let Some(i) = mark {
                         picker.look = Look::of(i);
                         picker.applied = Some(i);
-                        let (k, p) = (picker.look.kelvin as f32, picker.look.percent as f32);
+                        let (k, p, v) = (picker.look.kelvin as f32, picker.look.percent as f32, picker.look.vivid as f32);
                         picker.kelvin.update(cx, |s, cx| s.set_value(k, window, cx));
                         picker.percent.update(cx, |s, cx| s.set_value(p, window, cx));
+                        picker.vivid.update(cx, |s, cx| s.set_value(v, window, cx));
                     }
                     picker
                 });
