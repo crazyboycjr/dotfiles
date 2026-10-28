@@ -1,5 +1,25 @@
 {
   "nodes": {
+    "innocn-color": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1793165335,
+        "narHash": "sha256-9XDxrvol1kjXnBIfMgq7y+vnSKo37GU4j79Pn9j701A=",
+        "ref": "refs/heads/main",
+        "rev": "bc4fd7e4ce839c8d051db36a6782cf86c8f28ff3",
+        "revCount": 1,
+        "type": "git",
+        "url": "file:///Users/cjr/Developing/innocn-color"
+      },
+      "original": {
+        "type": "git",
+        "url": "file:///Users/cjr/Developing/innocn-color"
+      }
+    },
     "nix-darwin": {
       "inputs": {
         "nixpkgs": [
@@ -39,6 +59,7 @@
     },
     "root": {
       "inputs": {
+        "innocn-color": "innocn-color",
         "nix-darwin": "nix-darwin",
         "nixpkgs": "nixpkgs"
       }
