@@ -5,9 +5,12 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
     nix-darwin.url = "github:nix-darwin/nix-darwin/master";
     nix-darwin.inputs.nixpkgs.follows = "nixpkgs";
+    # a local repo: after committing there, `nix flake update innocn-color --flake ~/.config/nix-darwin`
+    innocn-color.url = "git+file:///Users/cjr/Developing/innocn-color";
+    innocn-color.inputs.nixpkgs.follows = "nixpkgs";
   };
 
-  outputs = inputs@{ self, nix-darwin, nixpkgs, ... }:
+  outputs = inputs@{ self, nix-darwin, nixpkgs, innocn-color, ... }:
   let
     configuration = { lib, pkgs, config, ... }: {
       environment.variables = {
@@ -27,6 +30,7 @@
       # $ nix-env -qaP | grep wget
       environment.systemPackages = with pkgs; [
         (pkgs.writeShellScriptBin "switch-kvm" (builtins.readFile ./switch-kvm.sh))
+        innocn-color.packages.${pkgs.stdenv.hostPlatform.system}.default
         usbutils
         haskellPackages.stack
         alacritty
