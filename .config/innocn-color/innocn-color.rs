@@ -51,7 +51,7 @@ const SCHEMES: [Scheme; 7] = [
     Scheme::new("warm",     "暖白桌面", 5500, 2.2,   0, 100, "白色更柔和，不刺眼"),
     Scheme::new("reading",  "阅读",     5000, 2.2,   0,  90, "适合长时间看文字"),
     Scheme::new("night",    "夜读",     3800, 2.2,   0,  75, "夜里关了灯看书"),
-    Scheme::new("movie",    "电影",     6500, 2.4, 100, 100, "暗部更深，颜色像 Alienware"),
+    Scheme::new("movie",    "电影",     6500, 2.4,   0, 100, "暗部更深，适合看电影"),
     Scheme::new("sports",   "运动",     6500, 2.2,  50, 100, "颜色更鲜艳，适合看比赛"),
     Scheme::new("game",     "游戏",     6500, 2.0,  50, 100, "暗部提亮，颜色更鲜艳"),
 ];
@@ -89,27 +89,34 @@ impl Scheme {
     }
 }
 
-/// A scheme with the sliders' values.
+/// A scheme with the sliders' values. `linux` is the switch on top of any scheme: the profile
+/// claims sRGB's colorants, so macOS converts nothing and the panel shows sRGB content with its
+/// native gamut, as Linux (no colour management) shows it on the AW2725Q.
 #[derive(Clone, Copy, PartialEq, Debug)]
 struct Look {
     scheme: usize,
     kelvin: u32,
     percent: u32,
     vivid: u32,
+    linux: bool,
 }
 
 impl Look {
     fn of(scheme: usize) -> Self {
         let s = &SCHEMES[scheme];
-        Self { scheme, kelvin: s.white, percent: s.brightness, vivid: s.vivid }
+        Self { scheme, kelvin: s.white, percent: s.brightness, vivid: s.vivid, linux: false }
     }
 
     fn describe(&self) -> String {
-        format!("{} · {}K · 亮度 {}% · 鲜艳 {}%", SCHEMES[self.scheme].name, self.kelvin, self.percent, self.vivid)
+        let linux = if self.linux { " · Linux 直通" } else { "" };
+        format!("{} · {}K · 亮度 {}% · 鲜艳 {}%{linux}", SCHEMES[self.scheme].name, self.kelvin, self.percent, self.vivid)
     }
 
     /// Per-primary mix toward sRGB's colorants, 0 (the EDID primaries) to 1 (sRGB's).
     fn stretch(&self) -> [f64; 3] {
+        if self.linux {
+            return [1.0; 3];
+        }
         GAMUT_STRETCH.map(|w| w * self.vivid as f64 / 100.0)
     }
 }
@@ -539,7 +546,7 @@ fn make_profile(base: &[u8], target: &Target) -> Result<(Vec<u8>, String), Strin
         Target::Look(look) => {
             let s = &SCHEMES[look.scheme];
             let stretch = look.stretch();
-            let colorants = (look.vivid > 0)
+            let colorants = (look.vivid > 0 || look.linux)
                 .then(|| {
                     let edid = [b"rXYZ", b"gXYZ", b"bXYZ"].map(|sig| icc::read_xyz(base, sig));
                     let [Some(r), Some(g), Some(b)] = edid else { return None };
@@ -549,12 +556,13 @@ fn make_profile(base: &[u8], target: &Target) -> Result<(Vec<u8>, String), Strin
                 })
                 .flatten();
             let (k, p, v) = (look.kelvin, look.percent, look.vivid);
+            let (tag, label) = if look.linux { ("-linux", " Linux直通") } else { ("", "") };
             (
                 vcgt(look),
                 colorants,
-                format!("PU15-PRE {} {k}K {p}% v{v}", s.id),
-                format!("PU15-PRE {} {k}K {p}% 鲜艳{v}%", s.name),
-                format!("{PREFIX}{}-{k}K-{p}-v{v}", s.id),
+                format!("PU15-PRE {} {k}K {p}% v{v}{}", s.id, tag.trim_start_matches('-')),
+                format!("PU15-PRE {} {k}K {p}% 鲜艳{v}%{label}", s.name),
+                format!("{PREFIX}{}-{k}K-{p}-v{v}{tag}", s.id),
             )
         }
         Target::Rgb(gains) => {
@@ -664,14 +672,15 @@ fn identify(path: &Path) -> Option<Look> {
     let stem = path.file_stem()?.to_str()?.strip_prefix(PREFIX)?;
     let parts = stem.split('-').collect::<Vec<_>>();
     let named = match parts[..] {
-        [id, k, p, v, _hash] => Some((id, k, p, v.strip_prefix('v')?.parse().ok()?)),
+        [id, k, p, v, "linux", _hash] => Some((id, k, p, v.strip_prefix('v')?.parse().ok()?, true)),
+        [id, k, p, v, _hash] => Some((id, k, p, v.strip_prefix('v')?.parse().ok()?, false)),
         // profiles written before the vivid slider carry the scheme's own vivid
-        [id, k, p, _hash] => SCHEMES.iter().find(|s| s.id == id).map(|s| (id, k, p, s.vivid)),
+        [id, k, p, _hash] => SCHEMES.iter().find(|s| s.id == id).map(|s| (id, k, p, s.vivid, false)),
         _ => None,
     };
-    if let Some((id, k, p, vivid)) = named {
+    if let Some((id, k, p, vivid, linux)) = named {
         let scheme = SCHEMES.iter().position(|s| s.id == id)?;
-        return Some(Look { scheme, kelvin: k.strip_suffix('K')?.parse().ok()?, percent: p.parse().ok()?, vivid });
+        return Some(Look { scheme, kelvin: k.strip_suffix('K')?.parse().ok()?, percent: p.parse().ok()?, vivid, linux });
     }
     let curve = icc::read_vcgt(&fs::read(path).ok()?)?;
     (0..SCHEMES.len()).map(Look::of).find(|look| {
@@ -701,7 +710,7 @@ mod cli {
     pub const USAGE: &str = "innocn-color                  open the picker
 innocn-color list             the schemes and the gains each gives
 innocn-color status           the active profile and the display's gamma table
-innocn-color apply <scheme> [K] [brightness%] [vivid%]
+innocn-color apply <scheme> [K] [brightness%] [vivid%] [linux]
 innocn-color apply rgb R G B  raw linear gains, without the panel correction
 innocn-color apply <file.icc>";
 
@@ -781,19 +790,24 @@ innocn-color apply <file.icc>";
         match args {
             [rgb, r, g, b] if rgb == "rgb" => Ok(Target::Rgb([num(r)?, num(g)?, num(b)?])),
             [file] if file.ends_with(".icc") => Ok(Target::File(fs::canonicalize(file).map_err(|e| format!("{file}：{e}"))?)),
-            [scheme, rest @ ..] if rest.len() <= 3 => {
+            [scheme, rest @ ..] => {
                 let i = SCHEMES
                     .iter()
                     .position(|s| s.id == scheme || s.name == scheme)
                     .ok_or_else(|| format!("没有这个方案：{scheme}"))?;
                 let mut look = Look::of(i);
-                if let Some(k) = rest.first() {
+                look.linux = rest.iter().any(|a| a == "linux");
+                let numbers: Vec<&String> = rest.iter().filter(|a| *a != "linux").collect();
+                if numbers.len() > 3 {
+                    return Err("方案后面最多三个数：色温、亮度、鲜艳".into());
+                }
+                if let Some(k) = numbers.first() {
                     look.kelvin = (num(k)?.round() as u32).clamp(1700, 12000);
                 }
-                if let Some(p) = rest.get(1) {
+                if let Some(p) = numbers.get(1) {
                     look.percent = (num(p)?.round() as u32).clamp(10, 100);
                 }
-                if let Some(v) = rest.get(2) {
+                if let Some(v) = numbers.get(2) {
                     look.vivid = (num(v)?.round() as u32).clamp(VIVID_RANGE.0, VIVID_RANGE.1);
                 }
                 Ok(Target::Look(look))
@@ -825,7 +839,7 @@ mod ui {
     const PAD: f32 = 16.;
 
     fn window_size() -> Size<Pixels> {
-        size(px(400.), px(TITLE_H + ROW_H * SCHEMES.len() as f32 + SLIDER_H * 3. + 16. + FOOTER_H))
+        size(px(400.), px(TITLE_H + ROW_H * SCHEMES.len() as f32 + SLIDER_H * 4. + 16. + FOOTER_H))
     }
 
     /// Warm paper by day, a warm dark at night; the window follows the system appearance.
@@ -888,7 +902,10 @@ mod ui {
 
     fn now_showing(look: &Look) -> String {
         let name = SCHEMES[look.scheme].name;
-        if *look == Look::of(look.scheme) { format!("当前：{name}") } else { format!("当前：{name}（已微调）") }
+        let base = Look { linux: false, ..*look };
+        let tuned = if base == Look::of(look.scheme) { "" } else { "（已微调）" };
+        let linux = if look.linux { " · Linux 直通" } else { "" };
+        format!("当前：{name}{tuned}{linux}")
     }
 
     fn is_dark(window: &Window) -> bool {
@@ -979,7 +996,7 @@ mod ui {
         }
 
         fn pick(&mut self, scheme: usize, window: &mut Window, cx: &mut Context<Self>) {
-            self.look = Look::of(scheme);
+            self.look = Look { linux: self.look.linux, ..Look::of(scheme) };
             self.applied = Some(scheme);
             let (k, p, v) = (self.look.kelvin as f32, self.look.percent as f32, self.look.vivid as f32);
             self.kelvin.update(cx, |s, cx| s.set_value(k, window, cx));
@@ -1038,12 +1055,40 @@ mod ui {
         }
 
         fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+            if event.keystroke.modifiers.modified() {
+                return;
+            }
             let digit = event.keystroke.key.parse::<usize>().ok();
             if let Some(n) = digit.filter(|n| (1..=SCHEMES.len()).contains(n)) {
-                if !event.keystroke.modifiers.modified() {
-                    self.pick(n - 1, window, cx);
-                }
+                self.pick(n - 1, window, cx);
+            } else if event.keystroke.key == "l" {
+                self.toggle_linux(cx);
             }
+        }
+
+        fn toggle_linux(&mut self, cx: &mut Context<Self>) {
+            self.look.linux = !self.look.linux;
+            self.applied.get_or_insert(self.look.scheme);
+            self.commit(cx);
+        }
+
+        fn linux_row(&self, p: &'static Palette, cx: &mut Context<Self>) -> Stateful<Div> {
+            let on = self.look.linux;
+            div()
+                .id("linux")
+                .h(px(SLIDER_H))
+                .px(px(6.))
+                .flex()
+                .items_center()
+                .gap(px(12.))
+                .rounded(px(6.))
+                .hover(|style| style.bg(c(p.hover)))
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_linux(cx)))
+                .child(div().flex_none().text_size(px(13.)).child("Linux 直通"))
+                .child(div().flex_1().text_size(px(12.)).text_color(c(p.muted)).child("像 Linux 上的 Alienware，不做色彩管理"))
+                .child(div().flex_none().w(px(16.)).when(on, |slot| {
+                    slot.child(Icon::new(IconName::Check).size(px(16.)).text_color(c(p.accent)))
+                }))
         }
 
         fn row(&self, i: usize, p: &'static Palette, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -1142,7 +1187,8 @@ mod ui {
                         .border_color(c(p.rule))
                         .child(self.slider("色温", &self.kelvin, format!("{}K", self.look.kelvin), p))
                         .child(self.slider("亮度", &self.percent, format!("{}%", self.look.percent), p))
-                        .child(self.slider("鲜艳", &self.vivid, format!("{}%", self.look.vivid), p)),
+                        .child(self.slider("鲜艳", &self.vivid, format!("{}%", self.look.vivid), p))
+                        .child(self.linux_row(p, cx)),
                 )
                 .child(
                     div()
