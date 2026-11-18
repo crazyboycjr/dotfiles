@@ -1,24 +1,20 @@
 # Startup files, in the order zsh reads them:
-#   /etc/zsh/zshenv, ~/.zshenv   every zsh, scripts too (neither exists here)
+#   /etc/zsh/zshenv              every zsh (doesn't exist here)
+#   ~/.zshenv                    every zsh, `ssh host cmd` and scripts too: PATH and
+#                                toolchain variables go there
 #   /etc/zsh/zprofile            login shells only; sources /etc/profile
 #   ~/.zprofile                  login shells only (doesn't exist here)
 #   /etc/zsh/zshrc               interactive shells: grml's config, which reads
 #     ~/.zshrc.pre                 first, before grml's setup and its compinit
 #     ~/.zshrc.local               last (doesn't exist here)
-#   ~/.zshrc                     this file, after grml's setup
+#   ~/.zshrc                     this file, after grml's setup: interactive settings
 #   /etc/zsh/zlogin, ~/.zlogin   login shells only (neither exists here)
-# The desktop session's environment, PATH included, comes from /etc/profile and
-# ~/.profile, which greetd reads before starting X; every terminal inherits it.
+# The desktop session also gets /etc/profile and ~/.profile from greetd before X
+# starts; zsh itself never reads ~/.profile.
 
 export GPG_TTY=$TTY
 export SSLKEYLOGFILE=/tmp/sslkeylogout.log
 export SYSTEMD_EDITOR=vim
-
-export GOPATH=$HOME/Developing/go
-export PATH=$PATH:$GOPATH/bin
-export PATH=$PATH:$HOME/Developing/rdma-core/build/bin
-. "$HOME/.cargo/env"
-. $HOME/export-esp.sh
 
 if [ -e ~/.nix-profile/bin/ghc ]; then
   export NIX_GHC="$HOME/.nix-profile/bin/ghc"
