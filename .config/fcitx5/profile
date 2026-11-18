@@ -4,7 +4,7 @@ Name=Default
 # Layout
 Default Layout=us
 # Default Input Method
-DefaultIM=pinyin
+DefaultIM=wowtype
 
 [Groups/0/Items/0]
 # Name
@@ -14,7 +14,7 @@ Name=keyboard-us
 
 [Groups/0/Items/1]
 # Name
-Name=pinyin
+Name=wowtype
 # Layout
 # Layout=
 

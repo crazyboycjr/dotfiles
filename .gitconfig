@@ -1,5 +1,6 @@
 [core]
 	editor = vim
+	quotePath = false
 [color]
 	ui = true
 [user]
