@@ -1,41 +1,43 @@
-# nix profile 速查
+# nix profile cheat sheet
 
-profile 里的东西（`my-packages` 和 nix 本身）都来自这个目录的 `flake.nix`，
-nixpkgs 的版本锁在 `flake.lock`。只用 `nix profile` 和 `nix flake`，不用 `nix-env`。
+Everything in the profile (`my-packages` and nix itself) comes from this
+directory's `flake.nix`, with nixpkgs pinned in `flake.lock`. Use `nix profile`
+and `nix flake` only, never `nix-env`.
 
-## 升级
+## Upgrade
 
 ```sh
-nix flake update --flake ~/.nixpkgs   # nixpkgs 更新到最新，写进 flake.lock
-nix profile upgrade --all             # 按新的 flake.lock 重建 my-packages 和 nix
-nix profile diff-closures             # 看这次升级具体换了哪些版本
+nix flake update --flake ~/.nixpkgs   # move nixpkgs to the latest, recorded in flake.lock
+nix profile upgrade --all             # rebuild my-packages and nix from the new lock
+nix profile diff-closures             # see which versions this upgrade changed
 ```
 
-## 增减包
+## Add or remove packages
 
-编辑 `flake.nix` 里 `my-packages` 的 `paths`，然后：
+Edit the `paths` of `my-packages` in `flake.nix`, then:
 
 ```sh
 nix profile upgrade my-packages
 ```
 
-## 查看
+## Inspect
 
 ```sh
-nix profile list                      # 装了什么、来自哪个 flake
-nix profile history                   # 每一代改了什么
-nix profile diff-closures             # 每两代之间换了哪些版本、大小变化
-nix flake metadata ~/.nixpkgs         # 当前锁定的 nixpkgs 版本和日期
+nix profile list                      # what is installed, and from which flake
+nix profile history                   # what each generation changed
+nix profile diff-closures             # version and size changes between generations
+nix flake metadata ~/.nixpkgs         # the pinned nixpkgs revision and its date
 ```
 
-## 回滚
+## Roll back
 
 ```sh
-nix profile rollback                  # 回到上一代
-nix profile rollback --to 105         # 回到指定的一代，代号见 nix profile history
+nix profile rollback                  # back to the previous generation
+nix profile rollback --to 105         # back to a given one; numbers are in nix profile history
 ```
 
-回到更早的某一天：`flake.lock` 的历史在 dotfiles 里，取回当时的版本再升级。
+To go back to a given day: `flake.lock`'s history lives in dotfiles, so restore
+that day's lock and upgrade.
 
 ```sh
 git -C ~/Developing/dotfiles log --oneline -- .nixpkgs/flake.lock
@@ -43,17 +45,20 @@ git -C ~/Developing/dotfiles show <commit>:.nixpkgs/flake.lock > ~/.nixpkgs/flak
 nix profile upgrade --all
 ```
 
-## 清理空间
+## Free space
 
 ```sh
-nix profile wipe-history --older-than 30d   # 只删 30 天前的旧代，最近的回滚点还在
-nix store gc                                # 删掉不再被任何一代引用的东西
+nix profile wipe-history --older-than 30d   # drop generations older than 30 days; recent rollbacks stay
+nix store gc                                # delete what no generation references
 ```
 
-不要用 `nix-collect-garbage -d`：它会删掉所有旧代，回滚点全没了。
+Never `nix-collect-garbage -d`: it deletes every old generation, and every
+rollback point with them.
 
-## 注意
+## Notes
 
-- 这个目录里的任何文件（包括这份 README）都算 flake 的内容。改过之后，下一次
-  `nix profile upgrade` 会多出一代，装的东西不变。
-- `flake.nix`、`flake.lock` 和这份 README 都同步在 dotfiles 的 `.nixpkgs/` 下，改了要一起提交。
+- Every file in this directory, this README included, is part of the flake.
+  After an edit, the next `nix profile upgrade` adds a generation that changes
+  nothing.
+- `flake.nix`, `flake.lock` and this README are mirrored in dotfiles under
+  `.nixpkgs/`; commit them there when they change.
