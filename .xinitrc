@@ -63,7 +63,9 @@ xfce4-clipman &
 xfce4-power-manager &
 
 # startup programs
-systemd-cat -t relight-monitors ~/.xmonad/relight-monitors.rs &
+# relight-monitors runs as a user unit, so systemd brings it back if it crashes
+systemctl --user import-environment DISPLAY XAUTHORITY
+systemctl --user --no-block restart relight-monitors
 # lock 30 s after the screen blanks, with gpui-greeter's looks
 systemd-cat -t gpui-greeter-lock gpui-greeter lock --when-idle 30 &
 nm-applet &

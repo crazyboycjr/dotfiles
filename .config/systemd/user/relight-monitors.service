@@ -1,0 +1,13 @@
+[Unit]
+Description=Relight DisplayPort monitors that come back black
+# Started by ~/.xinitrc for each X session; it ends by itself when X does.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=%h/.xmonad/relight-monitors.rs
+# rust-script calls cargo to rebuild the script after an edit
+Environment=PATH=%h/.cargo/bin:/usr/local/bin:/usr/bin
+Restart=on-failure
+RestartSec=5
+SyslogIdentifier=relight-monitors

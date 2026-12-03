@@ -9,7 +9,7 @@
 //! without one). Neither takes an active output out of the screen, so GTK apps
 //! keep their scale.
 //!
-//!     relight-monitors          watch (started from .xinitrc)
+//!     relight-monitors          watch (the user unit relight-monitors.service)
 //!     relight-monitors status   every output with its layout
 //!     relight-monitors now      xrandr off and on for every lit output
 //!     relight-monitors cycle    one DPMS cycle, as a relight does
@@ -288,15 +288,22 @@ impl Watcher {
         Ok(Self { screen, connected, remembered, pending: BTreeMap::new() })
     }
 
-    /// Runs until the X server goes away; a refused request is only logged.
+    /// Runs until the X server goes away, then ends cleanly, so that systemd
+    /// restarts it only after a crash; a refused request is only logged.
     fn run(mut self) -> Result<()> {
         loop {
-            self.screen.wait_for_change(self.next_due())?;
-            if let Err(error) = self.note_changes().and_then(|()| self.relight_due()) {
-                if x_gone(&error) {
-                    return Err(error);
+            let step = self
+                .screen
+                .wait_for_change(self.next_due())
+                .and_then(|()| self.note_changes())
+                .and_then(|()| self.relight_due());
+            match step {
+                Err(error) if x_gone(&error) => {
+                    println!("the X server went away");
+                    return Ok(());
                 }
-                println!("{error:#}");
+                Err(error) => println!("{error:#}"),
+                Ok(()) => {}
             }
         }
     }
