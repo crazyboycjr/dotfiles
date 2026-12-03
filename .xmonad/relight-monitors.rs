@@ -12,6 +12,7 @@
 //!     relight-monitors          watch (started from .xinitrc)
 //!     relight-monitors status   every output with its layout
 //!     relight-monitors now      xrandr off and on for every lit output
+//!     relight-monitors cycle    one DPMS cycle, as a relight does
 //!
 //! ```cargo
 //! [dependencies]
@@ -27,7 +28,9 @@ use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
 use x11rb::connection::Connection;
+use x11rb::errors::{ConnectionError, ReplyError};
 use x11rb::protocol::dpms::{ConnectionExt as _, DPMSMode};
+use x11rb::protocol::ErrorKind;
 use x11rb::protocol::randr::{self, ConnectionExt as _, NotifyMask};
 use x11rb::protocol::xproto::Window;
 use x11rb::rust_connection::RustConnection;
@@ -174,7 +177,9 @@ impl Screen {
         }
     }
 
-    /// DPMS is normally off here, so it is enabled just for the cycle.
+    /// DPMS is normally off here, so it is enabled just for the cycle. A client
+    /// that turns it off meanwhile, as gpui-greeter's lock does when its view
+    /// starts, makes the server turn the screen on, which ends the cycle too.
     fn cycle_dpms(&self) -> Result<()> {
         let enabled = self.conn.dpms_info()?.reply()?.state;
         if !enabled {
@@ -182,7 +187,12 @@ impl Screen {
         }
         self.conn.dpms_force_level(DPMSMode::OFF)?.check()?;
         thread::sleep(Duration::from_secs(1));
-        self.conn.dpms_force_level(DPMSMode::ON)?.check()?;
+        match self.conn.dpms_force_level(DPMSMode::ON)?.check() {
+            Err(ReplyError::X11Error(error)) if error.error_kind == ErrorKind::Match => {
+                println!("DPMS was turned off meanwhile, which turned the screen on");
+            }
+            result => result?,
+        }
         if !enabled {
             self.conn.dpms_disable()?;
         }
@@ -221,6 +231,14 @@ fn wait_readable(fd: i32, timeout: Option<Duration>) {
     let millis = timeout.map_or(-1, |t| i32::try_from(t.as_millis()).unwrap_or(i32::MAX));
     // SAFETY: fds is a valid array of one pollfd for the whole call
     unsafe { libc::poll(fds.as_mut_ptr(), 1, millis) };
+}
+
+/// Whether the X server is gone, rather than one request refused.
+fn x_gone(error: &anyhow::Error) -> bool {
+    error.chain().any(|cause| {
+        cause.is::<ConnectionError>()
+            || matches!(cause.downcast_ref::<ReplyError>(), Some(ReplyError::ConnectionError(_)))
+    })
 }
 
 fn xrandr(args: &[String]) -> bool {
@@ -270,11 +288,16 @@ impl Watcher {
         Ok(Self { screen, connected, remembered, pending: BTreeMap::new() })
     }
 
+    /// Runs until the X server goes away; a refused request is only logged.
     fn run(mut self) -> Result<()> {
         loop {
             self.screen.wait_for_change(self.next_due())?;
-            self.note_changes()?;
-            self.relight_due()?;
+            if let Err(error) = self.note_changes().and_then(|()| self.relight_due()) {
+                if x_gone(&error) {
+                    return Err(error);
+                }
+                println!("{error:#}");
+            }
         }
     }
 
@@ -309,10 +332,15 @@ impl Watcher {
         let due: Vec<String> = self.pending.iter().filter(|(_, r)| r.at <= now).map(|(n, _)| n.clone()).collect();
         for name in due {
             let attempt = self.pending.remove(&name).map_or(0, |r| r.attempt);
-            let Some(output) = self.screen.output(&name)?.filter(|o| o.connected) else { continue };
-            let ok = self.screen.relight(&name, plan(&output, self.remembered.get(&name)))?;
-            let lit = self.screen.output(&name)?.is_some_and(|o| o.lit());
-            if ok && lit {
+            let done = match self.relight_output(&name) {
+                Ok(done) => done,
+                Err(error) if x_gone(&error) => return Err(error),
+                Err(error) => {
+                    println!("relight {name} failed: {error:#}");
+                    false
+                }
+            };
+            if done {
                 continue;
             }
             if let Some(delay) = SETTLE.get(attempt + 1) {
@@ -321,6 +349,14 @@ impl Watcher {
             }
         }
         Ok(())
+    }
+
+    /// Relights the output if it is still connected. True when nothing is left
+    /// to do: it is lit, or it went away.
+    fn relight_output(&self, name: &str) -> Result<bool> {
+        let Some(output) = self.screen.output(name)?.filter(|o| o.connected) else { return Ok(true) };
+        let ok = self.screen.relight(name, plan(&output, self.remembered.get(name)))?;
+        Ok(ok && self.screen.output(name)?.is_some_and(|o| o.lit()))
     }
 }
 
@@ -352,6 +388,7 @@ fn main() -> Result<()> {
         None => Watcher::new(screen)?.run(),
         Some("status") => print_status(&screen),
         Some("now") => relight_all_now(&screen),
-        Some(other) => bail!("unknown command {other:?}; use status or now"),
+        Some("cycle") => screen.cycle_dpms(),
+        Some(other) => bail!("unknown command {other:?}; use status, now or cycle"),
     }
 }
