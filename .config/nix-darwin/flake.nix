@@ -127,10 +127,41 @@
       system.stateVersion = 6;
 
       system.primaryUser = "cjr";
+      networking.hostName = "cjr-mac";
       system.defaults = {
         dock.autohide = true;
         finder.AppleShowAllExtensions = true;
         screencapture.location = "~/Pictures";
+        # Rex appearance (the Workspace.* settings from Rex > Settings)
+        CustomUserPreferences."com.superlogical.rex" = {
+          "Workspace.activePaneBorderColor" = "accent";
+          "Workspace.activityGrouping" = "priority";
+          "Workspace.appearance" = "light";
+          "Workspace.cursorShadersEnabled" = false;
+          "Workspace.darkUsesExtendedThemePalette" = true;
+          "Workspace.focusFollowsMouse" = true;
+          "Workspace.inactivePaneFadeMode" = "both";
+          "Workspace.interfaceStyle" = "modern";
+          "Workspace.lightThemeID" = "merino-light";
+          "Workspace.paneDensity" = "comfortable";
+          "Workspace.showsActivePaneBorder" = true;
+          "Workspace.sidebarPosition" = "left";
+          "Workspace.sidebarShowsActivity" = false;
+          "Workspace.sidebarTextPointSize" = 13.0;
+          "Workspace.tabBarEdge" = "bottom";
+          "Workspace.tabIconTintMode" = "off";
+          "Workspace.tabStyle" = "vertical";
+          "Workspace.terminalFontName" = "Menlo";
+          "Workspace.terminalFontPointSize" = 12.0;
+          "Workspace.terminalImproveTextContrast" = true;
+          "Workspace.terminalSelectionRoundedCorners" = true;
+          "Workspace.terminalUseThemePalette" = false;
+          "Workspace.terminalUsesDisplayP3" = false;
+          # Undo Close: the Settings slider stops at 5m; the server caps holds at 600 s.
+          "Workspace.undoCloseSeconds" = 600;
+          "Workspace.usesPaneGlass" = true;
+          "Workspace.usesStandardInactiveWindowPaneStyles" = true;
+        };
       };
 
       system.activationScripts.applications.text = lib.mkForce ''
@@ -140,6 +171,28 @@
         mkdir -p "$baseDir"
         ${pkgs.rsync}/bin/rsync --archive --checksum --chmod=-w --copy-unsafe-links --delete "$appsSrc" "$baseDir"
       '';
+
+      # Rex config from ./rex, linked into ~/.config/rex. Only the files are links, so Rex can
+      # still add themes to its themes directory. A differing regular file is kept as .bak.
+      system.activationScripts.postActivation.text =
+        let
+          rexFiles = {
+            "init.lua" = ./rex/init.lua;
+          };
+          link = rel: src: ''
+            dst="/Users/cjr/.config/rex/${rel}"
+            sudo -u cjr mkdir -p "$(dirname "$dst")"
+            if [ -f "$dst" ] && [ ! -L "$dst" ] && ! cmp -s "$dst" "${src}"; then
+              sudo -u cjr mv "$dst" "$dst.bak"
+            fi
+            sudo -u cjr ln -sfn "${src}" "$dst"
+          '';
+        in
+        ''
+          echo "linking Rex config into ~/.config/rex..." >&2
+          ${lib.concatStrings (lib.mapAttrsToList link rexFiles)}
+          sudo -u cjr -H /Users/cjr/.local/bin/rex --autostart=false config reload >/dev/null || true
+        '';
 
       # The platform the configuration will be used on.
       nixpkgs.hostPlatform = "aarch64-darwin";
