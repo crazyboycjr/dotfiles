@@ -1,0 +1,19 @@
+# HTTPS for Grizzco Lab at grizzcolab.com: Caddy from the caddy:2 image, on the host's
+# network, configured by ~/.config/grizzcolab/Caddyfile. A reload has it read the
+# certificate again (grizzcolab-cert.service's deploy hook).
+[Unit]
+Description=HTTPS for Grizzco Lab at grizzcolab.com
+
+[Service]
+ExecStartPre=-/usr/bin/docker rm -f grizzcolab-https
+ExecStart=/usr/bin/docker run --rm --name grizzcolab-https --network host \
+	-v %h/.config/grizzcolab/Caddyfile:/etc/caddy/Caddyfile:ro \
+	-v %h/.config/grizzcolab/lego/certificates:/certs:ro \
+	caddy:2
+ExecReload=/usr/bin/docker exec grizzcolab-https caddy reload --config /etc/caddy/Caddyfile --force
+ExecStop=/usr/bin/docker stop grizzcolab-https
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

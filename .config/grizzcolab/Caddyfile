@@ -1,0 +1,20 @@
+# Grizzco Lab at https://grizzcolab.com, on cjr-xps's tailnet address only: the name's
+# A record points there, so only the tailnet reaches it. The certificate is lego's
+# (grizzcolab-cert.service); the lab listens on 8090 and has the name in its
+# [web] allowed_hosts.
+{
+	auto_https off
+}
+
+https://grizzcolab.com {
+	bind 100.121.64.22
+	tls /certs/grizzcolab.com.crt /certs/grizzcolab.com.key
+	reverse_proxy 127.0.0.1:8090 {
+		flush_interval -1
+	}
+}
+
+http://grizzcolab.com {
+	bind 100.121.64.22
+	redir https://grizzcolab.com{uri} permanent
+}
