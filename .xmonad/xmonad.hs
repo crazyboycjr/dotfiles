@@ -3,7 +3,7 @@ import XMonad.Config.Desktop (desktopConfig)
 import XMonad.Util.SpawnOnce (spawnOnce)
 
 import XMonad.Hooks.EwmhDesktops (ewmh, ewmhFullscreen)
-import XMonad.Actions.ToggleFullFloat (toggleFullFloatEwmhFullscreen)
+import XMonad.Actions.ToggleFullFloat (toggleFullFloat, toggleFullFloatEwmhFullscreen)
 
 import XMonad.Hooks.ManageDocks (avoidStruts, manageDocks)
 import XMonad.Hooks.ManageHelpers (doCenterFloat, doFullFloat, doRectFloat, isFullscreen, isInProperty)
@@ -135,6 +135,8 @@ myKeys conf@XConfig { modMask = modm } = M.fromList
     [ ((modm, xK_p), spawn myLauncher)
 
     , ((modm, xK_f), sendMessage $ Toggle FULL)
+    -- The focused window over the whole screen, bar included; again to put it back
+    , ((modm .|. shiftMask, xK_f), withFocused toggleFullFloat)
 
     -- Scratchpad
     , ((0, xK_F1), scratchpadAction scratchpads "terminal-0")
