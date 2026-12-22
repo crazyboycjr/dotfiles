@@ -2,6 +2,11 @@
 # A record points there, so only the tailnet reaches it. The certificate is lego's
 # (grizzcolab-cert.service); the lab listens on 8090 and has the name in its
 # [web] allowed_hosts.
+#
+# https://sunshine.cjr.host is the web page of Sunshine on win11. That name's A record is
+# win11's tailnet address, so Moonlight can use it too; win11 passes its own 443 and 80 on
+# to here, because Sunshine has one certificate for the page and for Moonlight, which would
+# need pairing again whenever a Let's Encrypt certificate is renewed.
 {
 	auto_https off
 }
@@ -17,4 +22,25 @@ https://grizzcolab.com {
 http://grizzcolab.com {
 	bind 100.121.64.22
 	redir https://grizzcolab.com{uri} permanent
+}
+
+https://sunshine.cjr.host {
+	bind 100.121.64.22
+	tls /certs/sunshine.cjr.host.crt /certs/sunshine.cjr.host.key
+	# win11 passes on TCP only, so browsers must not be offered HTTP/3.
+	header -Alt-Svc
+	reverse_proxy https://100.101.231.120:47990 {
+		transport http {
+			tls_insecure_skip_verify
+		}
+	}
+	handle_errors {
+		header -Alt-Svc
+		respond "Sunshine on win11 isn't answering." {err.status_code}
+	}
+}
+
+http://sunshine.cjr.host {
+	bind 100.121.64.22
+	redir https://sunshine.cjr.host{uri} permanent
 }
