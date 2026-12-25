@@ -1,0 +1,12 @@
+[Unit]
+Description=Scratch space on the backup disk (pve:/backup/rl-scratch, no snapshots) at ~/.cache/nosnap/backup-scratch
+StartLimitIntervalSec=0
+
+[Service]
+ExecStartPre=-/usr/bin/fusermount3 -uz %h/.cache/nosnap/backup-scratch
+ExecStart=/usr/bin/sshfs -f -o reconnect,ServerAliveInterval=15,ServerAliveCountMax=4,BatchMode=yes,idmap=user,max_conns=4,Ciphers=aes128-gcm@openssh.com pve:/backup/rl-scratch %h/.cache/nosnap/backup-scratch
+Restart=always
+RestartSec=20
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,12 @@
+[Unit]
+Description=AgentZero's training videos on the backup disk, read only, at ~/.cache/nosnap/train-videos
+StartLimitIntervalSec=0
+
+[Service]
+ExecStartPre=-/usr/bin/fusermount3 -uz %h/.cache/nosnap/train-videos
+ExecStart=/usr/bin/sshfs -f -o ro,reconnect,ServerAliveInterval=15,ServerAliveCountMax=4,BatchMode=yes,kernel_cache,auto_cache,cache_timeout=86400,max_conns=4,Ciphers=aes128-gcm@openssh.com pve:/backup/rl-scratch/train-videos %h/.cache/nosnap/train-videos
+Restart=always
+RestartSec=20
+
+[Install]
+WantedBy=default.target
