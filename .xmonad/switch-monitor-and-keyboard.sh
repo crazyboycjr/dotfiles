@@ -3,7 +3,9 @@
 NODE=pve
 VM_LINUX=100
 VM_WIN11=105
-AUTH="Authorization: PVEAPIToken=root@pam!api=REDACTED"
+# the API token stays out of git: ~/.config/pve/kvm.env sets PVE_TOKEN
+. ~/.config/pve/kvm.env
+AUTH="Authorization: PVEAPIToken=$PVE_TOKEN"
 
 function detach_usb {
 	vmid=$1
