@@ -3,8 +3,10 @@ Description=Scratch space on the backup disk (pve:/backup/rl-scratch, no snapsho
 StartLimitIntervalSec=0
 
 [Service]
+# Each connection's server on pve may open 1,024 files, and a scan of the recordings opens more;
+# past that every open fails here with "Operation not permitted" (12-29).
 ExecStartPre=-/usr/bin/fusermount3 -uz %h/.cache/nosnap/backup-scratch
-ExecStart=/usr/bin/sshfs -f -o reconnect,ServerAliveInterval=15,ServerAliveCountMax=4,BatchMode=yes,idmap=user,max_conns=4,Ciphers=aes128-gcm@openssh.com pve:/backup/rl-scratch %h/.cache/nosnap/backup-scratch
+ExecStart=/usr/bin/sshfs -f -o reconnect,ServerAliveInterval=15,ServerAliveCountMax=4,BatchMode=yes,idmap=user,max_conns=4,Ciphers=aes128-gcm@openssh.com "-osftp_server=prlimit --nofile=65536: /usr/lib/openssh/sftp-server" pve:/backup/rl-scratch %h/.cache/nosnap/backup-scratch
 Restart=always
 RestartSec=20
 
