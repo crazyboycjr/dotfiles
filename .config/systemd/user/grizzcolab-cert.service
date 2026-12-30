@@ -1,12 +1,13 @@
-# Gets the certificates of grizzcolab.com, sunshine.cjr.host and tailnet.cjr.host, or renews
-# each once a third of its lifetime is left, by the DNS-01 challenge through Namecheap's API,
-# then has Caddy read it. The Caddy of tailnet.cjr.host is vps2's (www's host/tailnet), so
-# that one goes there whenever it is not the one there already.
+# Gets the certificates of grizzcolab.com, sunshine.cjr.host, office.cjr.host and
+# tailnet.cjr.host, or renews each once a third of its lifetime is left, by the DNS-01
+# challenge through Namecheap's API, then has Caddy read it. The Caddy of tailnet.cjr.host
+# is vps2's (www's host/tailnet), so that one goes there whenever it is not the one there
+# already.
 # Started daily by grizzcolab-cert.timer. As in the clipboard's clipboard-cert.service,
 # lego waits a fixed ten minutes for the TXT record: a name asked for before its
 # record is out may be answered "no such name" for the hour the zone's SOA allows.
 [Unit]
-Description=Get or renew the certificates of grizzcolab.com, sunshine.cjr.host and tailnet.cjr.host
+Description=Get or renew the certificates of grizzcolab.com, sunshine.cjr.host, office.cjr.host and tailnet.cjr.host
 
 [Service]
 Type=oneshot
@@ -16,6 +17,9 @@ ExecStart=/usr/bin/lego run --accept-tos --path %h/.config/grizzcolab/lego --dns
 	--deploy-hook "systemctl --user try-reload-or-restart grizzcolab-https.service"
 ExecStart=/usr/bin/lego run --accept-tos --path %h/.config/grizzcolab/lego --dns namecheap \
 	--dns.propagation.wait 10m -d sunshine.cjr.host \
+	--deploy-hook "systemctl --user try-reload-or-restart grizzcolab-https.service"
+ExecStart=/usr/bin/lego run --accept-tos --path %h/.config/grizzcolab/lego --dns namecheap \
+	--dns.propagation.wait 10m -d office.cjr.host \
 	--deploy-hook "systemctl --user try-reload-or-restart grizzcolab-https.service"
 ExecStart=/usr/bin/lego run --accept-tos --path %h/.config/grizzcolab/lego --dns namecheap \
 	--dns.propagation.wait 10m --pem -d tailnet.cjr.host
