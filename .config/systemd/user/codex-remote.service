@@ -1,0 +1,15 @@
+[Unit]
+Description=Codex's remote control for this computer, so that the phone reaches it before anyone signs in at the desk
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/lib/chatgpt/resources/codex remote-control --no-daemon
+# While the desktop app is open it holds this computer's place, and this one is
+# refused (409, "already online"). So it asks again, less and less often.
+Restart=always
+RestartSec=30
+RestartSteps=5
+RestartMaxDelaySec=600
+
+[Install]
+WantedBy=default.target

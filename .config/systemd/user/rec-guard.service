@@ -1,0 +1,14 @@
+[Unit]
+Description=The recording guard: nothing heavy runs on either GPU while the lab records
+StartLimitIntervalSec=0
+
+[Service]
+CPUAffinity=1-15
+WorkingDirectory=%h/.cache/claude-scratch/night-agent2
+# It looks for the lab every five seconds, so it may start first.
+ExecStart=/usr/bin/node rec-guard.mjs
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target
