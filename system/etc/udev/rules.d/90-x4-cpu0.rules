@@ -1,0 +1,4 @@
+# The virtual USB controller carries the Sound Blaster X4 and raises about 10,000 interrupts a second.
+# Keep them on CPU 0, which heavy jobs leave free: on a busy CPU the card's clock feedback falls behind
+# and the speakers turn raspy within half an hour.
+ACTION!="remove", SUBSYSTEM=="pci", DRIVER=="xhci_hcd", RUN+="/bin/sh -c 'for i in /sys$devpath/msi_irqs/*; do echo 0 > /proc/irq/$${i##*/}/smp_affinity_list; done'"
