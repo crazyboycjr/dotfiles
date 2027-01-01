@@ -6,7 +6,7 @@ import XMonad.Hooks.EwmhDesktops (ewmh, ewmhFullscreen)
 import XMonad.Actions.ToggleFullFloat (toggleFullFloat, toggleFullFloatEwmhFullscreen)
 
 import XMonad.Hooks.ManageDocks (avoidStruts, manageDocks)
-import XMonad.Hooks.ManageHelpers (doCenterFloat, doFullFloat, doRectFloat, isFullscreen, isInProperty)
+import XMonad.Hooks.ManageHelpers (doCenterFloat, doFullFloat, doRectFloat, isFullscreen, isInProperty, (/=?))
 import XMonad.Layout.NoBorders (SetsAmbiguous(..), hasBorder, lessBorders)
 
 import qualified Data.Map as M
@@ -106,6 +106,11 @@ data KeepBorders = KeepBorders deriving (Read, Show)
 instance SetsAmbiguous KeepBorders where
     hiddens _ _ _ _ _ = []
 
+-- rex-blood, whose quick terminal is a window of the same class
+isRex, isRexQuick :: Query Bool
+isRex = className =? "Io.github.archcorsair.RexBlood" <&&> title /=? "Quick Terminal"
+isRexQuick = className =? "Io.github.archcorsair.RexBlood" <&&> title =? "Quick Terminal"
+
 isNotification :: Query Bool
 isNotification = isInProperty "_NET_WM_WINDOW_TYPE" "_NET_WM_WINDOW_TYPE_NOTIFICATION"
 
@@ -116,6 +121,7 @@ myManageHook' = (composeAll . concat)
     , [ checkDialog --> doCenterFloat ]
     , [ className =? appPreview --> doPreview ]
     , [ className =? "silent" --> doSilent ]
+    , [ isRexQuick --> doRectFloat (W.RationalRect 0 0 1 (1/2)) ]
     , [ className =? a --> doLower       | a <- appDock ]
     , [ className =? a --> doFloat       | a <- appFloat ]
     , [ title =? a --> doFloat | a <- appFloatTitle]
@@ -139,9 +145,12 @@ myKeys conf@XConfig { modMask = modm } = M.fromList
     , ((modm .|. shiftMask, xK_f), withFocused toggleFullFloat)
 
     -- Scratchpad
-    , ((0, xK_F1), scratchpadAction scratchpads "terminal-0")
+    , ((0, xK_F1), scratchpadAction scratchpads "rex")
+    , ((modm, xK_F1), scratchpadAction scratchpads "terminal-0")
     , ((0, xK_F3), scratchpadAction scratchpads "terminal-1")
     , ((0, xK_F4), scratchpadAction scratchpads "terminal-2")
+    -- rex-blood shows and hides its quick terminal itself
+    , ((shiftMask, xK_F1), spawn "rex-blood --quick")
 
     -- Overloaded by boringWindows to skip boring windows
     , ((modm, xK_Tab), focusDown)
@@ -224,11 +233,13 @@ myMouseBindings XConfig { modMask = modm } = M.fromList
 
 exclusiveScratchpads :: ExclusiveScratchpads
 exclusiveScratchpads = mkXScratchpads
-    [ ("terminal-0", "alacritty --title scratch-0", title =? "scratch-0")
+    [ ("rex", "rex-blood", isRex)
+    , ("terminal-0", "alacritty --title scratch-0", title =? "scratch-0")
     , ("terminal-1", "alacritty --title scratch-1", title =? "scratch-1")
     , ("terminal-2", "alacritty --title scratch-2", title =? "scratch-2")
     ]
-    defaultFloating
+    -- the terminals ask for the whole screen themselves
+    ((isRex --> doFullFloat) <+> defaultFloating)
 
 regularScratchpads :: ExclusiveScratchpads
 regularScratchpads =
