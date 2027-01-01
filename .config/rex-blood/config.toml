@@ -5,16 +5,21 @@ tabs = "sidebar"
 appearance = "auto"
 app_icon = "sunset"
 window_transparency = 30
-dark_theme = "Default"
+dark_theme = "Alacritty Gruvbox"
 light_theme = "Catppuccin"
 font = "Ubuntu Mono"
-font_size = 18
+font_size = 19.33
 line_height = 1
 scroll_lines = 5
 ligatures = true
 quick_terminal = true
 remote_control = true
 focus_follows_mouse = false
+font_style = ""
+improve_contrast = false
+bold_bright = "always"
+cursor_thickness = 2
+clipboard_read = "allow"
 
 [keys]
 # Alt and the arrows go to the program in the pane: a word at a time in a shell. Ctrl+Alt and the arrows move between panes.
