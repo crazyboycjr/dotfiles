@@ -1,0 +1,24 @@
+# Settings for Rex Blood. Changes apply as soon as you save.
+# Shortcuts go under [keys], such as: new_tab = "ctrl+shift+t"
+
+tabs = "sidebar"
+appearance = "auto"
+app_icon = "sunset"
+window_transparency = 30
+dark_theme = "Default"
+light_theme = "Catppuccin"
+font = "Ubuntu Mono"
+font_size = 18
+line_height = 1
+scroll_lines = 5
+ligatures = true
+quick_terminal = true
+remote_control = true
+focus_follows_mouse = false
+
+[keys]
+# Alt and the arrows go to the program in the pane: a word at a time in a shell. Ctrl+Alt and the arrows move between panes.
+focus_left = "ctrl+alt+left"
+focus_right = "ctrl+alt+right"
+focus_up = "ctrl+alt+up"
+focus_down = "ctrl+alt+down"
