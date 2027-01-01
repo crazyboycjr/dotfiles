@@ -1,0 +1,15 @@
+[Unit]
+Description=Dropbox's SalmonRun folder at ~/DropboxRemote/SalmonRun (rclone)
+StartLimitIntervalSec=0
+
+[Service]
+Type=forking
+CPUAffinity=1-15
+ExecStartPre=-/usr/bin/fusermount3 -uz %h/DropboxRemote/SalmonRun
+ExecStart=/usr/bin/bash %h/mount.sh
+ExecStop=/usr/bin/fusermount3 -uz %h/DropboxRemote/SalmonRun
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target

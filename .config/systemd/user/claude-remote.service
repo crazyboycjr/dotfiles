@@ -1,0 +1,13 @@
+[Unit]
+Description=Claude's Remote Control for this computer, so that the phone reaches it before anyone signs in at the desk
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/Developing/procon-rs
+ExecStart=/usr/bin/claude remote-control --name cjr-XPS --no-create-session-in-dir
+# It gives up after ten minutes without a network.
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target
